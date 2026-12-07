@@ -35,14 +35,21 @@ body = m.group(1)
 # keeping the text before them.
 body = re.sub(r'\s*<a href="(?!https?:|mailto:|assets/)[^"]+">[^<]*</a>\.', "", body)
 
-# Anything that leaves the page must leave the frame, not load inside it.
-body = body.replace('<a class="go"\n               href="mailto:',
-                    '<a class="go" target="_top"\n               href="mailto:')
-body = re.sub(r'<a (class="[^"]*" )?href="assets/docs/',
-              lambda mm: f'<a {mm.group(1) or ""}target="_blank" rel="noopener" href="assets/docs/',
-              body)
-body = body.replace('<a class="prospectus-pages" href="assets/docs/',
-                    '<a class="prospectus-pages" target="_blank" rel="noopener" href="assets/docs/')
+# Wix runs the iframe in a sandbox, and in it the browser blocks both the PDF
+# download and mailto links (seen in Wix preview, Dec 2026). So the embed
+# carries NO calls to action: the "Talk to us" box (email button, PDF download,
+# prospectus thumbnails) is cut, as is the download link in the opening
+# sentence. Those are built as native Wix elements below the iframe instead,
+# where they are not sandboxed.
+body = re.sub(r"\s*<!-- =+ CTA \+ PROSPECTUS =+ -->.*\Z", "", body, flags=re.S)
+body = re.sub(r'\s*<a href="assets/docs/[^"]*" download>.*?</a>\.', "", body, flags=re.S)
+if "mailto:" in body or "assets/docs/" in body:
+    sys.exit("A mailto or PDF link survived into the embed; it will not work inside Wix.")
+
+# Safety net for any future external link: open it in a new tab, not the frame.
+body = re.sub(r'\s+download(?=[\s>])', "", body)
+body = re.sub(r'<a\b(?![^>]*\btarget=)([^>]*?)href="(mailto:|assets/docs/)',
+              r'<a\1target="_blank" rel="noopener" href="\2', body, flags=re.S)
 
 page = f"""<!doctype html>
 <html lang="en">
